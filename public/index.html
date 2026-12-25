@@ -135,6 +135,7 @@ function showPicture(box, src, fallback) {
   const img = document.createElement('img');
   img.src = src;
   img.alt = '';
+  img.onerror = () => box.textcontent = fallback;
   box.replaceChildren(img);
 }
 
