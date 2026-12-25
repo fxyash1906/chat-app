@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-person chat</title>
+<style>
+  :root { --bg:#e8eef2; --card:#fff; --ink:#152633; --mine:#155e75; --muted:#5b6b77; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:30rem; margin:auto; height:100dvh; display:flex; flex-direction:column; background:var(--card); }
+  [hidden] { display:none !important; }
+  #auth { padding:2rem; display:grid; gap:.75rem; }
+  input, button { font:inherit; padding:.7rem; border-radius:.5rem; border:1px solid #b8c6cf; }
+  button { background:var(--mine); color:#fff; border:0; cursor:pointer; }
+  #chat { flex:1; display:flex; flex-direction:column; min-height:0; }
+  header { padding:1rem; border-bottom:1px solid var(--bg); }
+  #status, #typing { color:var(--muted); font-size:.85rem; }
+  #list { flex:1; overflow-y:auto; padding:1rem; display:flex; flex-direction:column; gap:.5rem; }
+  .msg { max-width:80%; padding:.5rem .8rem; border-radius:1rem; background:var(--bg); overflow-wrap:anywhere; }
+  .msg small { display:block; font-size:.7rem; opacity:.7; }
+  .mine { align-self:flex-end; background:var(--mine); color:#fff; }
+  #typing { min-height:1.4rem; padding:0 1rem; }
+  #send { display:flex; gap:.5rem; padding:.75rem; }
+  #text { flex:1; min-width:0; }
+</style>
+</head>
+<body>
+<main>
+  <form id="auth">
+    <h1>Log in to chat</h1>
+    <input id="user" placeholder="Name" maxlength="20" required>
+    <input id="pass" type="password" placeholder="Password (6+ characters)" required>
+    <button value="login">Log in</button>
+    <button value="register">Create account</button>
+    <div id="error" role="alert"></div>
+  </form>
+  <section id="chat" hidden>
+    <header><strong id="peer">Waiting for the other person</strong><div id="status"></div></header>
+    <div id="list"></div>
+    <div id="typing"></div>
+    <form id="send">
+      <input id="text" placeholder="Message" maxlength="1000" autocomplete="off">
+      <button>Send</button>
+    </form>
+  </section>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let me, socket, typingTimer;
+
+$('auth').onsubmit = async e => {
+  e.preventDefault();
+  const res = await fetch('/' + (e.submitter?.value || 'login'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: $('user').value, password: $('pass').value })
+  });
+  const data = await res.json();
+  if (!res.ok) return $('error').textContent = data.error;
+  me = data.username;
+  connect(data.token);
+};
+
+function addMessage(m) {
+  const div = document.createElement('div');
+  div.className = 'msg' + (m.sender === me ? ' mine' : '');
+  div.textContent = m.body; // textContent blocks HTML injection
+  const time = document.createElement('small');
+  time.textContent = new Date(m.created_at).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+  div.append(time);
+  $('list').append(div);
+  $('list').scrollTop = $('list').scrollHeight;
+}
+
+function connect(token) {
+  $('auth').hidden = true;
+  $('chat').hidden = false;
+  socket = io({ auth: { token }, transports: ['websocket'] });
+  socket.on('history', list => { $('list').textContent = ''; list.forEach(addMessage); });
+  socket.on('message', addMessage);
+  socket.on('presence', users => {
+    const other = users.find(u => u.username !== me);
+    if (!other) return;
+    $('peer').textContent = other.username;
+    $('status').textContent = other.online ? '🟢 Online' : '⚪ Offline';
+  });
+  socket.on('typing', t => $('typing').textContent = t.isTyping ? t.username + ' is typing…' : '');
+  socket.on('connect_error', () => $('status').textContent = 'Cannot connect. Reload and log in again.');
+  socket.on('disconnect', () => $('status').textContent = 'Connection lost. Reconnecting…');
+}
+
+$('text').oninput = () => {
+  socket.emit('typing', true);
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => socket.emit('typing', false), 1500);
+};
+
+$('send').onsubmit = e => {
+  e.preventDefault();
+  if (!socket.connected || !$('text').value.trim()) return;
+  socket.emit('message', $('text').value);
+  socket.emit('typing', false);
+  $('text').value = '';
+};
+</script>
+</body>
+</html>
