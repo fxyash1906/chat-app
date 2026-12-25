@@ -141,7 +141,7 @@ function showPicture(box, src) {
   img.src = src || person;
   box.replaceChildren(img);
 }
-
+showPicture($('initial'));
 $('myPhoto').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const file = $('file').files[0];
