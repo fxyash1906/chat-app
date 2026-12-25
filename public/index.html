@@ -5,42 +5,72 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Two-person chat</title>
 <style>
-  :root { --bg:#e8eef2; --card:#fff; --ink:#152633; --mine:#155e75; --muted:#5b6b77; }
+  :root { --bg:#e6edf0; --card:#fff; --ink:#132a33; --brand:#0f6674; --muted:#5d7079; --line:#d5e0e4; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--ink); }
   main { max-width:30rem; margin:auto; height:100dvh; display:flex; flex-direction:column; background:var(--card); }
   [hidden] { display:none !important; }
-  #auth { padding:2rem; display:grid; gap:.75rem; }
-  input, button { font:inherit; padding:.7rem; border-radius:.5rem; border:1px solid #b8c6cf; }
-  button { background:var(--mine); color:#fff; border:0; cursor:pointer; }
+  input, button { font:inherit; }
+  input { width:100%; padding:.8rem; border:1px solid var(--line); border-radius:.6rem; }
+  button { padding:.8rem 1rem; border:0; border-radius:.6rem; background:var(--brand); color:#fff; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.6; }
+  :focus-visible { outline:3px solid #e9a23b; outline-offset:2px; }
+  #auth { margin:auto 0; padding:2rem; display:grid; gap:1rem; }
+  h1 { margin:0; font-size:1.7rem; }
+  p { margin:0; color:var(--muted); }
+  .tabs { display:grid; grid-template-columns:1fr 1fr; gap:.25rem; padding:.25rem; background:var(--bg); border-radius:.8rem; }
+  .tabs button { background:none; color:var(--muted); }
+  .tabs button[aria-pressed=true] { background:var(--card); color:var(--brand); }
+  label { display:grid; gap:.35rem; font-weight:600; font-size:.9rem; }
+  .check { display:flex; align-items:center; gap:.5rem; font-weight:400; }
+  .check input { width:auto; }
+  #error { color:#b42318; min-height:1.2rem; }
   #chat { flex:1; display:flex; flex-direction:column; min-height:0; }
-  header { padding:1rem; border-bottom:1px solid var(--bg); }
-  #status, #typing { color:var(--muted); font-size:.85rem; }
+  header { display:flex; align-items:center; gap:.8rem; padding:.8rem 1rem; border-bottom:1px solid var(--line); }
+  #avatar { position:relative; width:2.8rem; height:2.8rem; border-radius:50%; background:var(--brand); color:#fff; display:grid; place-items:center; font-weight:700; }
+  #dot { position:absolute; right:0; bottom:0; width:.85rem; height:.85rem; border-radius:50%; border:2px solid #fff; background:#98a5ab; }
+  .online #dot { background:#22a35a; }
+  #status { font-size:.85rem; color:var(--muted); }
+  .online #status { color:#177a43; font-weight:600; }
   #list { flex:1; overflow-y:auto; padding:1rem; display:flex; flex-direction:column; gap:.5rem; }
-  .msg { max-width:80%; padding:.5rem .8rem; border-radius:1rem; background:var(--bg); overflow-wrap:anywhere; }
-  .msg small { display:block; font-size:.7rem; opacity:.7; }
-  .mine { align-self:flex-end; background:var(--mine); color:#fff; }
-  #typing { min-height:1.4rem; padding:0 1rem; }
-  #send { display:flex; gap:.5rem; padding:.75rem; }
+  .msg { align-self:flex-start; max-width:80%; padding:.55rem .85rem; border-radius:1rem; background:var(--bg); overflow-wrap:anywhere; }
+  .msg small { display:block; font-size:.7rem; opacity:.7; text-align:right; }
+  .mine { align-self:flex-end; background:var(--brand); color:#fff; }
+  #typing { display:flex; align-items:center; gap:.3rem; min-height:1.8rem; padding:0 1rem; font-size:.85rem; color:var(--muted); visibility:hidden; }
+  #typing.on { visibility:visible; }
+  #typing i { width:.4rem; height:.4rem; border-radius:50%; background:var(--brand); animation:hop 1s infinite; }
+  #typing i:nth-child(2) { animation-delay:.15s; }
+  #typing i:nth-child(3) { animation-delay:.3s; }
+  @keyframes hop { 30% { transform:translateY(-.3rem); } }
+  @media (prefers-reduced-motion:reduce) { #typing i { animation:none; } }
+  #send { display:flex; gap:.5rem; padding:.75rem; border-top:1px solid var(--line); }
   #text { flex:1; min-width:0; }
 </style>
 </head>
 <body>
 <main>
   <form id="auth">
-    <h1>Log in to chat</h1>
-    <input id="user" placeholder="Name" maxlength="20" required>
-    <input id="pass" type="password" placeholder="Password (6+ characters)" required>
-    <button value="login">Log in</button>
-    <button value="register">Create account</button>
+    <h1 id="heading">Welcome back</h1>
+    <p id="help">Enter your name and password to open the chat.</p>
+    <div class="tabs">
+      <button type="button" id="tabLogin" aria-pressed="true">Log in</button>
+      <button type="button" id="tabRegister" aria-pressed="false">Create account</button>
+    </div>
+    <label>Name<input id="user" maxlength="20" autocomplete="username" required></label>
+    <label>Password (at least 6 characters)<input id="pass" type="password" autocomplete="current-password" required></label>
+    <label class="check"><input type="checkbox" id="show"> Show password</label>
+    <button id="submit">Log in</button>
     <div id="error" role="alert"></div>
   </form>
   <section id="chat" hidden>
-    <header><strong id="peer">Waiting for the other person</strong><div id="status"></div></header>
+    <header id="head">
+      <div id="avatar"><span id="initial">?</span><span id="dot"></span></div>
+      <div><strong id="peer">Waiting for the other person</strong><div id="status">Not joined yet</div></div>
+    </header>
     <div id="list"></div>
-    <div id="typing"></div>
+    <div id="typing" aria-live="polite"><i></i><i></i><i></i><span id="who"></span></div>
     <form id="send">
-      <input id="text" placeholder="Message" maxlength="1000" autocomplete="off">
+      <input id="text" placeholder="Type a message" aria-label="Message" maxlength="1000" autocomplete="off">
       <button>Send</button>
     </form>
   </section>
@@ -48,30 +78,56 @@
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-let me, socket, typingTimer;
+let me, socket, typingTimer, mode = 'login';
+
+function setMode(next) {
+  mode = next;
+  const login = mode === 'login';
+  $('tabLogin').setAttribute('aria-pressed', login);
+  $('tabRegister').setAttribute('aria-pressed', !login);
+  $('heading').textContent = login ? 'Welcome back' : 'Create your account';
+  $('help').textContent = login ? 'Enter your name and password to open the chat.' : 'Pick a name and password. Only 2 people can join.';
+  $('submit').textContent = login ? 'Log in' : 'Create account';
+  $('pass').autocomplete = login ? 'current-password' : 'new-password';
+  $('error').textContent = '';
+}
+$('tabLogin').onclick = () => setMode('login');
+$('tabRegister').onclick = () => setMode('register');
+$('show').onchange = () => $('pass').type = $('show').checked ? 'text' : 'password';
 
 $('auth').onsubmit = async e => {
   e.preventDefault();
-  const res = await fetch('/' + (e.submitter?.value || 'login'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: $('user').value, password: $('pass').value })
-  });
-  const data = await res.json();
-  if (!res.ok) return $('error').textContent = data.error;
-  me = data.username;
-  connect(data.token);
+  $('submit').disabled = true;
+  $('error').textContent = '';
+  try {
+    const res = await fetch('/' + mode, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('user').value, password: $('pass').value })
+    });
+    const data = await res.json();
+    if (!res.ok) $('error').textContent = data.error;
+    else { me = data.username; connect(data.token); }
+  } catch {
+    $('error').textContent = 'Cannot reach the server. Wait a minute and try again.';
+  }
+  $('submit').disabled = false;
 };
 
 function addMessage(m) {
   const div = document.createElement('div');
   div.className = 'msg' + (m.sender === me ? ' mine' : '');
-  div.textContent = m.body; // textContent blocks HTML injection
+  div.textContent = m.body;
   const time = document.createElement('small');
   time.textContent = new Date(m.created_at).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
   div.append(time);
   $('list').append(div);
   $('list').scrollTop = $('list').scrollHeight;
+}
+
+function setStatus(online, label) {
+  $('head').classList.toggle('online', online);
+  $('status').textContent = label;
 }
 
 function connect(token) {
@@ -82,13 +138,17 @@ function connect(token) {
   socket.on('message', addMessage);
   socket.on('presence', users => {
     const other = users.find(u => u.username !== me);
-    if (!other) return;
+    if (!other) return setStatus(false, 'Not joined yet');
     $('peer').textContent = other.username;
-    $('status').textContent = other.online ? '🟢 Online' : '⚪ Offline';
+    $('initial').textContent = other.username[0].toUpperCase();
+    setStatus(other.online, other.online ? 'Online' : 'Offline');
   });
-  socket.on('typing', t => $('typing').textContent = t.isTyping ? t.username + ' is typing…' : '');
-  socket.on('connect_error', () => $('status').textContent = 'Cannot connect. Reload and log in again.');
-  socket.on('disconnect', () => $('status').textContent = 'Connection lost. Reconnecting…');
+  socket.on('typing', t => {
+    $('who').textContent = t.isTyping ? t.username + ' is typing' : '';
+    $('typing').classList.toggle('on', t.isTyping);
+  });
+  socket.on('connect_error', () => setStatus(false, 'Cannot connect. Reload and log in again.'));
+  socket.on('disconnect', () => setStatus(false, 'Connection lost'));
 }
 
 $('text').oninput = () => {
