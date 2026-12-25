@@ -130,12 +130,15 @@ function addMessage(m) {
   $('list').scrollTop = $('list').scrollHeight;
 }
 
-function showPicture(box, src, fallback) {
-  if (!src) src = '/dp.jpg';
+function showPicture(box, src) {
+  const person = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">' +
+    '<rect width="40" height="40" fill="#cfd8dc"/>' +
+    '<circle cx="20" cy="15" r="8" fill="#607d8b"/>' +
+    '<path d="M5 40c0-20 30-20 30 0z" fill="#607d8b"/></svg>');
   const img = document.createElement('img');
-  img.src = src;
   img.alt = '';
-  img.onerror = () => box.textcontent = fallback;
+  img.src = src || person;
   box.replaceChildren(img);
 }
 
