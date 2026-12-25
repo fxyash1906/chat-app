@@ -13,18 +13,14 @@ CREATE TABLE IF NOT EXISTS messages (
   sender TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL);
 `);
 
-// Add the picture column to databases created by the older version
-if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'avatar'))
-  db.exec('ALTER TABLE users ADD COLUMN avatar TEXT');
-
 const app = express();
 app.use(express.json());
 app.use(express.static('public'));
 const server = http.createServer(app);
 const io = new Server(server);
 
-const sessions = new Map(); // token -> username (cleared on restart)
-const online = new Map();   // username -> number of open tabs
+const sessions = new Map(); 
+const online = new Map();   
 
 function startSession(res, username) {
   const token = crypto.randomBytes(24).toString('hex');
@@ -46,7 +42,7 @@ app.post('/register', (req, res) => {
     return res.status(409).json({ error: 'That name is taken. Try logging in.' });
   if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n >= 2)
     return res.status(403).json({ error: 'This chat already has 2 people.' });
-  db.prepare('INSERT INTO users (username, password) VALUES (?, ?)').run(username, bcrypt.hashSync(password, 10));
+  db.prepare('INSERT INTO users VALUES (?, ?)').run(username, bcrypt.hashSync(password, 10));
   startSession(res, username);
 });
 
@@ -58,7 +54,7 @@ app.post('/login', (req, res) => {
   startSession(res, username);
 });
 
-// Only logged-in users may open a WebSocket
+
 io.use((socket, next) => {
   const username = sessions.get(socket.handshake.auth.token);
   if (!username) return next(new Error('unauthorized'));
@@ -67,8 +63,8 @@ io.use((socket, next) => {
 });
 
 function sendPresence() {
-  const users = db.prepare('SELECT username, avatar FROM users').all();
-  io.emit('presence', users.map(u => ({ username: u.username, avatar: u.avatar, online: online.has(u.username) })));
+  const users = db.prepare('SELECT username FROM users').all();
+  io.emit('presence', users.map(u => ({ username: u.username, online: online.has(u.username) })));
 }
 
 io.on('connection', socket => {
@@ -86,14 +82,6 @@ io.on('connection', socket => {
     const { lastInsertRowid } = db.prepare(
       'INSERT INTO messages (sender, body, created_at) VALUES (?, ?, ?)').run(me, body, created_at);
     io.emit('message', { id: Number(lastInsertRowid), sender: me, body, created_at });
-  });
-
-  socket.on('avatar', data => {
-    // accept only a small JPEG made by the page
-    if (typeof data !== 'string' || data.length > 100000) return;
-    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(data)) return;
-    db.prepare('UPDATE users SET avatar = ? WHERE username = ?').run(data, me);
-    sendPresence();
   });
 
   socket.on('typing', isTyping => socket.broadcast.emit('typing', { username: me, isTyping: !!isTyping }));
