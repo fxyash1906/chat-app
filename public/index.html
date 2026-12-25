@@ -131,7 +131,7 @@ function addMessage(m) {
 }
 
 function showPicture(box, src, fallback) {
-  if (!src) return box.textContent = fallback;
+  if (!src) src = dp.jpg;
   const img = document.createElement('img');
   img.src = src;
   img.alt = '';
