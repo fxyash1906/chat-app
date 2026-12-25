@@ -30,6 +30,9 @@
   #avatar { position:relative; width:2.8rem; height:2.8rem; border-radius:50%; background:var(--brand); color:#fff; display:grid; place-items:center; font-weight:700; }
   #dot { position:absolute; right:0; bottom:0; width:.85rem; height:.85rem; border-radius:50%; border:2px solid #fff; background:#98a5ab; }
   .online #dot { background:#22a35a; }
+  #avatar img, #myPhoto img { width:100%; height:100%; border-radius:50%; object-fit:cover; }
+  #initial { display:grid; place-items:center; width:100%; height:100%; }
+  #myPhoto { margin-left:auto; flex:none; width:2.8rem; height:2.8rem; padding:0; border-radius:50%; cursor:pointer; overflow:hidden; }
   #status { font-size:.85rem; color:var(--muted); }
   .online #status { color:#177a43; font-weight:600; }
   #list { flex:1; overflow-y:auto; padding:1rem; display:flex; flex-direction:column; gap:.5rem; }
@@ -66,6 +69,8 @@
     <header id="head">
       <div id="avatar"><span id="initial">?</span><span id="dot"></span></div>
       <div><strong id="peer">Waiting for the other person</strong><div id="status">Not joined yet</div></div>
+      <button type="button" id="myPhoto" title="Change your profile picture" aria-label="Change your profile picture">📷</button>
+      <input type="file" id="file" accept="image/*" hidden>
     </header>
     <div id="list"></div>
     <div id="typing" aria-live="polite"><i></i><i></i><i></i><span id="who"></span></div>
@@ -125,6 +130,31 @@ function addMessage(m) {
   $('list').scrollTop = $('list').scrollHeight;
 }
 
+function showPicture(box, src, fallback) {
+  if (!src) return box.textContent = fallback;
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = '';
+  box.replaceChildren(img);
+}
+
+$('myPhoto').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  try {
+    const pic = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 160;
+    const side = Math.min(pic.width, pic.height); // crop to a square
+    canvas.getContext('2d').drawImage(pic, (pic.width - side) / 2, (pic.height - side) / 2, side, side, 0, 0, 160, 160);
+    socket.emit('avatar', canvas.toDataURL('image/jpeg', 0.8));
+  } catch {
+    alert('That file could not be opened. Choose a JPG or PNG photo.');
+  }
+  $('file').value = '';
+};
+
 function setStatus(online, label) {
   $('head').classList.toggle('online', online);
   $('status').textContent = label;
@@ -137,10 +167,12 @@ function connect(token) {
   socket.on('history', list => { $('list').textContent = ''; list.forEach(addMessage); });
   socket.on('message', addMessage);
   socket.on('presence', users => {
+    const mine = users.find(u => u.username === me);
+    showPicture($('myPhoto'), mine && mine.avatar, '📷');
     const other = users.find(u => u.username !== me);
     if (!other) return setStatus(false, 'Not joined yet');
     $('peer').textContent = other.username;
-    $('initial').textContent = other.username[0].toUpperCase();
+    showPicture($('initial'), other.avatar, other.username[0].toUpperCase());
     setStatus(other.online, other.online ? 'Online' : 'Offline');
   });
   socket.on('typing', t => {
